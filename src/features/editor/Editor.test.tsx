@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fakeMatchMedia } from '../../test/matchMedia';
 import type { Project } from '../../types';
 import { createProjectDraftStorage } from './components/projectDraftStorage';
 import { Editor } from './Editor';
@@ -39,7 +40,17 @@ function renderEditor(storage = memoryStorage()) {
   return render(<Editor project={project} onClose={() => {}} storage={storage} />);
 }
 
+async function tabPastToolbar() {
+  const toolbarButtons = within(screen.getByRole('banner')).getAllByRole('button').length;
+  screen.getByRole('button', { name: 'Back to projects' }).focus();
+  for (let i = 0; i < toolbarButtons; i += 1) await userEvent.tab();
+}
+
 describe('Editor', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('lays out the tray, canvas, pages, order summary, and settings, and focuses the title', () => {
     renderEditor();
     expect(screen.getByRole('heading', { level: 1, name: 'Lake week' })).toHaveFocus();
@@ -98,5 +109,33 @@ describe('Editor', () => {
     expect(screen.getByRole('combobox', { name: 'Size' })).toHaveDisplayValue('11x8.5 Landscape');
     expect(screen.getByRole('combobox', { name: 'Cover' })).toHaveDisplayValue('Hardcover');
     expect(screen.getByRole('heading', { name: 'Spread 1 of 2' })).toBeInTheDocument();
+  });
+
+  it('moves focus from the toolbar to the canvas before the photo tray when stacked (WCAG 2.4.3)', async () => {
+    fakeMatchMedia(false);
+    renderEditor();
+    await tabPastToolbar();
+    expect(screen.getByRole('main')).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('moves focus from the toolbar to the photo tray first in the three-column layout (WCAG 2.4.3)', async () => {
+    fakeMatchMedia(true);
+    renderEditor();
+    await tabPastToolbar();
+    expect(screen.getByRole('region', { name: 'Photos (2)' })).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('moves the columns without remounting them, so focus stays put when the layout switches', () => {
+    const media = fakeMatchMedia(false);
+    renderEditor();
+    const addSpread = screen.getByRole('button', { name: 'Add spread' });
+    const remove = screen.getByRole('button', { name: 'Remove photo from slot 1' });
+    for (const control of [remove, addSpread]) {
+      control.focus();
+      media.set(true);
+      expect(control).toHaveFocus();
+      media.set(false);
+      expect(control).toHaveFocus();
+    }
   });
 });
