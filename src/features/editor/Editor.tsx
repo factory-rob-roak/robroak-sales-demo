@@ -7,6 +7,7 @@ import { PhotoTray } from './components/PhotoTray';
 import { createProjectDraftStorage } from './components/projectDraftStorage';
 import { SpreadList } from './components/SpreadList';
 import { handleUndoShortcut } from './components/undoShortcuts';
+import { useThreeColumnLayout } from './components/useThreeColumnLayout';
 import { useTrayUploads } from './components/useTrayUploads';
 import { PAGES_PER_SPREAD } from './constants';
 import styles from './Editor.module.css';
@@ -31,6 +32,7 @@ export function Editor({ project, onClose, storage }: EditorProps) {
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
   const [selectNewSpreadAfter, setSelectNewSpreadAfter] = useState<number | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const threeColumns = useThreeColumnLayout();
 
   // Opening the editor replaces the whole page, so move focus to its heading.
   useEffect(() => {
@@ -50,6 +52,52 @@ export function Editor({ project, onClose, storage }: EditorProps) {
     visibleSlots(spread).every((photoId) => photoId === null),
   ).length;
 
+  const tray = (
+    <div key="tray" className={styles.tray}>
+      <PhotoTray
+        draft={draft}
+        dispatch={dispatch}
+        selectedPhotoId={selectedPhotoId}
+        onSelectPhoto={setSelectedPhotoId}
+        uploads={uploads}
+      />
+    </div>
+  );
+  const canvas = (
+    <main key="canvas" className={styles.canvas}>
+      <PageCanvas
+        draft={draft}
+        spreadIndex={spreadIndex}
+        dispatch={dispatch}
+        selectedPhotoId={selectedPhotoId}
+        onPhotoPlaced={() => setSelectedPhotoId(null)}
+        onReAddPhoto={uploads.reAddPhoto}
+      />
+    </main>
+  );
+  const side = (
+    <div key="side" className={styles.side}>
+      <SpreadList
+        draft={draft}
+        dispatch={dispatch}
+        currentSpreadId={currentId}
+        onSelectSpread={setCurrentSpreadId}
+        onAddSpread={() => {
+          setSelectNewSpreadAfter(draft.spreads.length);
+          editor.addSpread();
+        }}
+        onUndo={editor.undo}
+      />
+      <OrderSummary
+        format={draft.format}
+        coverType={draft.coverType}
+        pageCount={draft.spreads.length * PAGES_PER_SPREAD}
+        emptySpreadCount={emptySpreadCount}
+      />
+      <BookSettings draft={draft} dispatch={dispatch} />
+    </div>
+  );
+
   return (
     <div ref={rootRef} className={styles.editor} onKeyDown={(event) => handleUndoShortcut(event, editor)}>
       <EditorToolbar
@@ -61,48 +109,8 @@ export function Editor({ project, onClose, storage }: EditorProps) {
         onRedo={editor.redo}
         onClose={onClose}
       />
-      {/* Canvas first: phones and tablets show it on top, so focus order matches what they see. */}
-      <div className={styles.columns}>
-        <main className={styles.canvas}>
-          <PageCanvas
-            draft={draft}
-            spreadIndex={spreadIndex}
-            dispatch={dispatch}
-            selectedPhotoId={selectedPhotoId}
-            onPhotoPlaced={() => setSelectedPhotoId(null)}
-            onReAddPhoto={uploads.reAddPhoto}
-          />
-        </main>
-        <div className={styles.tray}>
-          <PhotoTray
-            draft={draft}
-            dispatch={dispatch}
-            selectedPhotoId={selectedPhotoId}
-            onSelectPhoto={setSelectedPhotoId}
-            uploads={uploads}
-          />
-        </div>
-        <div className={styles.side}>
-          <SpreadList
-            draft={draft}
-            dispatch={dispatch}
-            currentSpreadId={currentId}
-            onSelectSpread={setCurrentSpreadId}
-            onAddSpread={() => {
-              setSelectNewSpreadAfter(draft.spreads.length);
-              editor.addSpread();
-            }}
-            onUndo={editor.undo}
-          />
-          <OrderSummary
-            format={draft.format}
-            coverType={draft.coverType}
-            pageCount={draft.spreads.length * PAGES_PER_SPREAD}
-            emptySpreadCount={emptySpreadCount}
-          />
-          <BookSettings draft={draft} dispatch={dispatch} />
-        </div>
-      </div>
+      {/* Focus order follows the visible order: canvas on top when stacked, tray on the left in three columns. */}
+      <div className={styles.columns}>{threeColumns ? [tray, canvas, side] : [canvas, tray, side]}</div>
     </div>
   );
 }
